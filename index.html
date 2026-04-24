@@ -1,0 +1,476 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>JS vs WASM: Алгоритм Дейкстры</title>
+    
+    <!-- Chart.js для графиков -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', sans-serif;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        min-height: 100vh;
+        padding: 20px;
+      }
+
+      .container {
+        max-width: 1400px;
+        margin: 0 auto;
+      }
+
+      /* Главная карточка */
+      .card {
+        background: white;
+        border-radius: 20px;
+        box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+        overflow: hidden;
+        margin-bottom: 20px;
+        transition: transform 0.3s ease, box-shadow 0.3s ease;
+      }
+
+      .card:hover {
+        transform: translateY(-5px);
+        box-shadow: 0 25px 70px rgba(0, 0, 0, 0.4);
+      }
+
+      /* Шапка */
+      .hero {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        padding: 40px;
+        text-align: center;
+      }
+
+      .hero h1 {
+        font-size: 2.5em;
+        margin-bottom: 10px;
+        font-weight: 700;
+      }
+
+      .hero p {
+        font-size: 1.1em;
+        opacity: 0.95;
+      }
+
+      .tech-badge {
+        display: inline-block;
+        background: rgba(255, 255, 255, 0.2);
+        padding: 5px 15px;
+        border-radius: 20px;
+        margin: 10px 5px;
+        font-size: 0.9em;
+      }
+
+      /* Контент */
+      .content {
+        padding: 30px;
+      }
+
+      /* Панель управления */
+      .control-panel {
+        background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+        border-radius: 15px;
+        padding: 20px;
+        margin-bottom: 30px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 15px;
+      }
+
+      .btn-run {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        border: none;
+        padding: 12px 30px;
+        font-size: 16px;
+        font-weight: 600;
+        border-radius: 25px;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+      }
+
+      .btn-run:hover:not(:disabled) {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 20px rgba(102, 126, 234, 0.6);
+      }
+
+      .btn-run:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+      }
+
+      .status {
+        background: white;
+        padding: 10px 20px;
+        border-radius: 25px;
+        font-weight: 500;
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .status .spinner {
+        width: 20px;
+        height: 20px;
+        border: 2px solid #667eea;
+        border-top-color: transparent;
+        border-radius: 50%;
+        animation: spin 0.8s linear infinite;
+      }
+
+      @keyframes spin {
+        to { transform: rotate(360deg); }
+      }
+
+      /* Карточки статистики */
+      .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+        gap: 20px;
+        margin-bottom: 30px;
+      }
+
+      .stat-card {
+        background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
+        border-radius: 15px;
+        padding: 20px;
+        text-align: center;
+        transition: all 0.3s ease;
+        border-left: 4px solid #667eea;
+      }
+
+      .stat-card:hover {
+        transform: scale(1.02);
+        box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
+      }
+
+      .stat-card h3 {
+        color: #667eea;
+        font-size: 0.9em;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+        margin-bottom: 10px;
+      }
+
+      .stat-card .value {
+        font-size: 2.2em;
+        font-weight: bold;
+        color: #333;
+      }
+
+      .stat-card .unit {
+        font-size: 0.8em;
+        color: #666;
+      }
+
+      /* Графики */
+      .charts-container {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 20px;
+        margin-bottom: 30px;
+      }
+
+      .chart-card {
+        background: #f8f9fa;
+        border-radius: 15px;
+        padding: 20px;
+        transition: all 0.3s ease;
+      }
+
+      .chart-card:hover {
+        box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
+      }
+
+      .chart-card h3 {
+        color: #667eea;
+        margin-bottom: 15px;
+        font-size: 1.1em;
+      }
+
+      canvas {
+        max-height: 300px;
+        width: 100%;
+      }
+
+      /* Таблица результатов */
+      .results-table-wrapper {
+        overflow-x: auto;
+        margin-bottom: 20px;
+        border-radius: 15px;
+        background: white;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+
+      th {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        padding: 12px;
+        font-weight: 600;
+        text-align: center;
+      }
+
+      td {
+        padding: 12px;
+        text-align: center;
+        border-bottom: 1px solid #e0e0e0;
+      }
+
+      tr:hover {
+        background: #f5f5f5;
+        transition: background 0.2s ease;
+      }
+
+      .badge-success {
+        background: #4caf50;
+        color: white;
+        padding: 4px 8px;
+        border-radius: 12px;
+        font-size: 0.85em;
+      }
+
+      .badge-error {
+        background: #f44336;
+        color: white;
+        padding: 4px 8px;
+        border-radius: 12px;
+        font-size: 0.85em;
+      }
+
+      /* Лог */
+      .log-section {
+        margin-top: 20px;
+      }
+
+      .log-header {
+        background: #667eea;
+        color: white;
+        padding: 12px 20px;
+        border-radius: 10px 10px 0 0;
+        font-weight: 600;
+        cursor: pointer;
+        user-select: none;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+
+      .log-header:hover {
+        background: #5a67d8;
+      }
+
+      .log-content {
+        background: #1e1e1e;
+        color: #d4d4d4;
+        padding: 15px;
+        border-radius: 0 0 10px 10px;
+        font-family: 'Courier New', monospace;
+        font-size: 12px;
+        max-height: 300px;
+        overflow-y: auto;
+        transition: all 0.3s ease;
+      }
+
+      .log-content.collapsed {
+        display: none;
+      }
+
+      .log-entry {
+        margin: 5px 0;
+        font-family: monospace;
+        white-space: pre-wrap;
+      }
+
+      .log-time {
+        color: #858585;
+        margin-right: 10px;
+      }
+
+      /* Анимации */
+      @keyframes fadeIn {
+        from {
+          opacity: 0;
+          transform: translateY(20px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      .card {
+        animation: fadeIn 0.5s ease-out;
+      }
+
+      /* Responsive */
+      @media (max-width: 768px) {
+        .hero h1 {
+          font-size: 1.8em;
+        }
+        
+        .charts-container {
+          grid-template-columns: 1fr;
+        }
+        
+        .stats-grid {
+          grid-template-columns: 1fr;
+        }
+        
+        .control-panel {
+          flex-direction: column;
+        }
+      }
+
+      /* Tooltip */
+      .tooltip {
+        position: relative;
+        display: inline-block;
+        cursor: help;
+      }
+
+      .tooltip .tooltip-text {
+        visibility: hidden;
+        background-color: #333;
+        color: white;
+        text-align: center;
+        padding: 5px 10px;
+        border-radius: 6px;
+        position: absolute;
+        z-index: 1;
+        bottom: 125%;
+        left: 50%;
+        transform: translateX(-50%);
+        white-space: nowrap;
+        font-size: 12px;
+      }
+
+      .tooltip:hover .tooltip-text {
+        visibility: visible;
+      }
+
+      footer {
+        text-align: center;
+        padding: 20px;
+        color: white;
+        font-size: 0.9em;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <div class="card">
+        <div class="hero">
+          <h1>⚡ JavaScript vs WebAssembly (Rust)</h1>
+          <p>Битва алгоритмов: кто быстрее найдёт кратчайший путь в графе дорог?</p>
+          <div>
+            <span class="tech-badge">🦀 Rust + WASM</span>
+            <span class="tech-badge">📜 JavaScript</span>
+            <span class="tech-badge">🔍 Алгоритм Дейкстры</span>
+          </div>
+        </div>
+
+        <div class="content">
+          <!-- Панель управления -->
+          <div class="control-panel">
+            <button id="runBtn" class="btn-run">🚀 Запустить бенчмарк</button>
+            <div id="status" class="status">
+              <span>💡 Готов к запуску</span>
+            </div>
+          </div>
+
+          <!-- Карточки статистики -->
+          <div class="stats-grid" id="statsGrid">
+            <div class="stat-card">
+              <h3>📊 Максимальный граф</h3>
+              <div class="value" id="maxGraphSize">-</div>
+              <div class="unit">вершин</div>
+            </div>
+            <div class="stat-card">
+              <h3>🚀 Максимальное ускорение</h3>
+              <div class="value" id="maxSpeedup">-</div>
+              <div class="unit">раз</div>
+            </div>
+            <div class="stat-card">
+              <h3>📈 Среднее ускорение</h3>
+              <div class="value" id="avgSpeedup">-</div>
+              <div class="unit">раз</div>
+            </div>
+            <div class="stat-card">
+              <h3>✅ Точность</h3>
+              <div class="value" id="accuracy">-</div>
+              <div class="unit">совпадений</div>
+            </div>
+          </div>
+
+          <!-- Графики -->
+          <div class="charts-container">
+            <div class="chart-card">
+              <h3>📉 Время выполнения</h3>
+              <canvas id="timeChart"></canvas>
+            </div>
+            <div class="chart-card">
+              <h3>🚀 Ускорение WASM</h3>
+              <canvas id="speedupChart"></canvas>
+            </div>
+          </div>
+
+          <!-- Таблица результатов -->
+          <div class="results-table-wrapper">
+            <table>
+              <thead>
+                <tr>
+                  <th>Вершин</th>
+                  <th>Рёбер</th>
+                  <th>📜 JS (мс)</th>
+                  <th>🦀 WASM (мс)</th>
+                  <th>🚀 Ускорение</th>
+                  <th>✅ Проверка</th>
+                </tr>
+              </thead>
+              <tbody id="results">
+                <tr>
+                  <td colspan="6" style="text-align: center; color: #999;">
+                    Нажмите "Запустить бенчмарк" для начала тестирования
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Лог -->
+          <div class="log-section">
+            <div class="log-header" id="logHeader">
+              <span>📋 Консоль выполнения</span>
+              <span id="logToggle">▼</span>
+            </div>
+            <div class="log-content" id="logContent">
+              <div class="log-entry">💡 Готов к запуску...</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <footer>
+        <p>🔬 WebAssembly (Rust) vs JavaScript — реальное сравнение производительности</p>
+        <p style="font-size: 12px; margin-top: 5px;">Алгоритм Дейкстры | Случайный граф дорог | ~4 ребра на узел</p>
+      </footer>
+    </div>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
